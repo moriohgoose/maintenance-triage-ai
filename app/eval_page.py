@@ -3,6 +3,7 @@
 import streamlit as st
 
 from app.common import check_settings, get_pipeline, model_selector, priority_label
+from app.limits import remaining_caption, try_eval_run
 from core.catalog import load_eval_set
 from core.evaluation import FIELDS, run_evaluation, summarize
 
@@ -20,7 +21,12 @@ SETS = {
 }
 cases = SETS[st.radio("Набор", list(SETS), horizontal=True)]()
 
+st.sidebar.caption(remaining_caption())
+
 if st.button(f"Запустить проверку ({len(cases)} заявок)", type="primary"):
+    if error := try_eval_run(len(cases)):
+        st.error(error)
+        st.stop()
     progress = st.progress(0.0, text="Обработка...")
     results = run_evaluation(
         get_pipeline(model).extractor, cases,

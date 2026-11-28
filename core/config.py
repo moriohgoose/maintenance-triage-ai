@@ -27,7 +27,7 @@ class Settings:
     model: str
 
 
-def _get(name: str) -> str | None:
+def get_setting(name: str) -> str | None:
     """Переменная окружения, а если её нет — секрет Streamlit."""
     value = os.getenv(name)
     if value:
@@ -41,8 +41,8 @@ def _get(name: str) -> str | None:
 
 
 def get_settings(model: str | None = None) -> Settings:
-    api_key = _get("YANDEX_API_KEY")
-    folder_id = _get("YANDEX_FOLDER_ID")
+    api_key = get_setting("YANDEX_API_KEY")
+    folder_id = get_setting("YANDEX_FOLDER_ID")
     missing = [name for name, value in [("YANDEX_API_KEY", api_key), ("YANDEX_FOLDER_ID", folder_id)] if not value]
     if missing:
         raise RuntimeError(
@@ -52,5 +52,5 @@ def get_settings(model: str | None = None) -> Settings:
     return Settings(
         api_key=api_key,
         folder_id=folder_id,
-        model=model or _get("YANDEX_MODEL") or DEFAULT_MODEL,
+        model=model or get_setting("YANDEX_MODEL") or DEFAULT_MODEL,
     )

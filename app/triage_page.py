@@ -3,6 +3,7 @@
 import streamlit as st
 
 from app.common import check_settings, get_pipeline, model_selector, render_result
+from app.limits import remaining_caption, try_request
 from core.catalog import load_golden_set, load_rules
 from core.pipeline import Conversation
 
@@ -25,6 +26,9 @@ def reset():
 
 
 def run(skip_clarification: bool = False):
+    if error := try_request():
+        state.messages.append({"role": "assistant", "text": f"⚠️ {error}"})
+        return
     with st.spinner("Обрабатываю заявку..."):
         try:
             result = get_pipeline(model).process(state.conversation, skip_clarification)
@@ -59,6 +63,7 @@ with st.sidebar:
         submit(examples[example])
     if st.button("Новая заявка", use_container_width=True):
         reset()
+    st.caption(remaining_caption())
 
 # --- Чат ---
 for message in state.messages:
