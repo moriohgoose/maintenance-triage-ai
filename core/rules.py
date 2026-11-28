@@ -5,6 +5,7 @@
 
 from core.catalog import equipment_by_id, load_actions, load_departments, load_equipment, load_rules
 from core.equipment import find_by_location, resolve_equipment
+from core.safety import find_safety_signals
 from core.schema import Decision, EquipmentRef, Extraction, RequestType, TriageResult
 
 
@@ -187,10 +188,24 @@ def close_clarification(result: TriageResult, reason: str) -> TriageResult:
 
 def decide(request_text: str, extraction: Extraction) -> TriageResult:
     """Факты из заявки -> итоговая карточка заявки."""
+    # Признаки угрозы по ключевым словам дополняют ответ модели (вторая линия защиты).
+    keyword_signals = find_safety_signals(request_text)
+    safety_overridden = bool(keyword_signals) and not extraction.safety_risk
+    if safety_overridden:
+        extraction = extraction.model_copy(update={
+            "safety_risk": True,
+            "safety_signals": list(dict.fromkeys(extraction.safety_signals + keyword_signals)),
+        })
+
     equipment = resolve_equipment(request_text, extraction.equipment_mentions)
     facts = build_facts(extraction, equipment)
 
     priority = compute_priority(facts)
+    if safety_overridden:
+        priority.reasons.append(
+            f"Угроза безопасности определена по ключевым словам ({', '.join(keyword_signals)}), "
+            "модель её не отметила"
+        )
     department = route(facts)
     questions = find_missing_info(extraction, equipment)
     mandatory, candidates = collect_actions(extraction, equipment, priority.value)
@@ -202,6 +217,8 @@ def decide(request_text: str, extraction: Extraction) -> TriageResult:
         questions = []
 
     review_reasons = []
+    if safety_overridden:
+        review_reasons.append("Угроза безопасности найдена по ключевым словам — проверьте, не ложное ли срабатывание")
     if any(not e.in_catalog for e in equipment):
         review_reasons.append("Оборудование не найдено в справочнике")
     if extraction.request_type == RequestType.MALFUNCTION and extraction.fault_category in (None, "unknown"):
