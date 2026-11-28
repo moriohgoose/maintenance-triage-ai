@@ -144,6 +144,11 @@ class TriageResult(BaseModel):
     needs_clarification: bool = False
     clarification_questions: list[str] = Field(default_factory=list)
     recommended_actions: list[str] = Field(default_factory=list)
+    summary: str | None = None  # краткое описание для исполнителя (от модели)
+    # Обязательные действия (по приоритету и флагам) и кандидаты для выбора моделью.
+    # exclude=True — служебные поля, в итоговый JSON не попадают.
+    mandatory_actions: list[str] = Field(default_factory=list, exclude=True)
+    action_candidates: list[str] = Field(default_factory=list, exclude=True)
     # Флаг «нужна проверка человеком», если программа в чём-то не уверена.
     needs_review: bool = False
     review_reasons: list[str] = Field(default_factory=list)

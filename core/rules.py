@@ -179,16 +179,16 @@ def find_missing_info(extraction: Extraction, equipment: list[EquipmentRef]) -> 
 # --- Рекомендуемые действия ---------------------------------------------------
 
 
-def collect_actions(extraction: Extraction, equipment: list[EquipmentRef], facts: dict, priority: str) -> list[str]:
-    """Собирает типовые действия из справочника.
+def collect_actions(extraction: Extraction, equipment: list[EquipmentRef], priority: str) -> tuple[list[str], list[str]]:
+    """Собирает действия из справочника.
 
-    Это «кандидаты»: позже языковая модель выберет из них подходящие к симптомам
-    и сформулирует связную рекомендацию. Пока возвращаем весь список.
+    Возвращает два списка:
+      * обязательные — по приоритету и особым признакам, выполняются всегда;
+      * кандидаты — типовые проверки, из которых модель выберет подходящие к симптомам.
     """
     actions_ref = load_actions()
-    actions = list(actions_ref["by_priority"][priority])
+    mandatory = list(actions_ref["by_priority"][priority])
 
-    # Особые признаки заявки -> дополнительные действия.
     flags = {
         "safety_risk": extraction.safety_risk,
         "line_stopped": extraction.production_impact == "line_stopped",
@@ -198,22 +198,37 @@ def collect_actions(extraction: Extraction, equipment: list[EquipmentRef], facts
     }
     for flag, is_set in flags.items():
         if is_set:
-            actions += actions_ref["by_flag"][flag]
+            mandatory += actions_ref["by_flag"][flag]
 
-    actions += actions_ref["by_request_type"].get(extraction.request_type, [])
+    candidates = list(actions_ref["by_request_type"].get(extraction.request_type, []))
     if extraction.fault_category:
-        actions += actions_ref["by_fault_category"].get(extraction.fault_category, [])
+        candidates += actions_ref["by_fault_category"].get(extraction.fault_category, [])
 
-    # Типовые проверки по типу оборудования (только для неисправностей).
     if extraction.request_type == RequestType.MALFUNCTION:
         types = load_equipment()["equipment_types"]
         catalog = equipment_by_id()
         for e in equipment:
             if e.in_catalog:
                 eq_type = catalog[e.code]["type"]
-                actions += [f"{e.code}: {check}" for check in types[eq_type]["typical_checks"]]
+                candidates += [f"{e.code}: {check}" for check in types[eq_type]["typical_checks"]]
 
-    return list(dict.fromkeys(actions))  # убираем повторы, сохраняя порядок
+    return list(dict.fromkeys(mandatory)), list(dict.fromkeys(candidates))
+
+
+def close_clarification(result: TriageResult, reason: str) -> TriageResult:
+    """Завершает заявку без ответа на вопросы: вопросы передаются исполнителю."""
+    if not result.needs_clarification:
+        return result
+    onsite = [f"Уточнить на месте: {q}" for q in result.clarification_questions]
+    mandatory = result.mandatory_actions + onsite
+    return result.model_copy(update={
+        "needs_clarification": False,
+        "clarification_questions": [],
+        "mandatory_actions": mandatory,
+        "recommended_actions": mandatory + result.action_candidates,
+        "needs_review": True,
+        "review_reasons": result.review_reasons + [reason],
+    })
 
 
 # --- Всё вместе -------------------------------------------------------------
@@ -227,13 +242,13 @@ def decide(request_text: str, extraction: Extraction) -> TriageResult:
     priority = compute_priority(facts)
     department = route(facts)
     questions = find_missing_info(extraction, equipment)
-    actions = collect_actions(extraction, equipment, facts, priority.value)
+    mandatory, candidates = collect_actions(extraction, equipment, priority.value)
 
     # Для критических заявок не задерживаем обработку вопросами:
     # заявка уходит сразу, а вопросы передаются исполнителю как «уточнить на месте».
     clarification_rules = load_rules()["clarification"]
     if questions and priority.value in clarification_rules["skip_for_priorities"]:
-        actions += [f"Уточнить на месте: {q}" for q in questions]
+        mandatory += [f"Уточнить на месте: {q}" for q in questions]
         questions = []
 
     # Когда программа не уверена — просим человека проверить результат.
@@ -253,7 +268,9 @@ def decide(request_text: str, extraction: Extraction) -> TriageResult:
         department=department,
         needs_clarification=bool(questions),
         clarification_questions=questions,
-        recommended_actions=actions,
+        recommended_actions=mandatory + candidates,
+        mandatory_actions=mandatory,
+        action_candidates=candidates,
         needs_review=bool(review_reasons),
         review_reasons=review_reasons,
     )
