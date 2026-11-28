@@ -35,8 +35,18 @@ def load_actions() -> dict:
     return _load_yaml(DATA_DIR / "actions.yaml")
 
 
+EVAL_SETS = {
+    "golden": "golden_set.yaml",    # основной эталон, на нём настраивался промпт
+    "holdout": "holdout_set.yaml",  # отложенный набор, при настройке не использовался
+}
+
+
+def load_eval_set(name: str) -> list[dict]:
+    return _load_yaml(EVAL_DIR / EVAL_SETS[name])["cases"]
+
+
 def load_golden_set() -> list[dict]:
-    return _load_yaml(EVAL_DIR / "golden_set.yaml")["cases"]
+    return load_eval_set("golden")
 
 
 def equipment_by_id() -> dict[str, dict]:

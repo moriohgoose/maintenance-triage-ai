@@ -7,6 +7,7 @@ from core.catalog import (
     load_actions,
     load_departments,
     load_equipment,
+    load_eval_set,
     load_golden_set,
     load_rules,
 )
@@ -114,14 +115,15 @@ def test_actions_keys_are_valid():
 # --- Эталонная разметка ---
 
 GOLDEN = load_golden_set()
+ALL_CASES = load_eval_set("golden") + load_eval_set("holdout")
 
 
-def test_golden_ids_are_unique():
-    ids = [case["id"] for case in GOLDEN]
+def test_case_ids_are_unique_across_sets():
+    ids = [case["id"] for case in ALL_CASES]
     assert len(ids) == len(set(ids))
 
 
-@pytest.mark.parametrize("case", GOLDEN, ids=lambda c: f"case_{c['id']}")
+@pytest.mark.parametrize("case", ALL_CASES, ids=lambda c: f"case_{c['id']}")
 def test_golden_case_is_valid(case):
     parsed = GoldenCase.model_validate(case)
 
@@ -133,4 +135,4 @@ def test_golden_case_is_valid(case):
     known = equipment_by_id()
     for code in parsed.expected.equipment_ids:
         if code not in known:
-            assert parsed.source == "extra", f"{code} нет в справочнике"
+            assert parsed.source in ("extra", "holdout"), f"{code} нет в справочнике"

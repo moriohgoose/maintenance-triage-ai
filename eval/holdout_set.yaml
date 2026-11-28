@@ -1,0 +1,231 @@
+# Отложенный тестовый набор: заявки, которые не использовались при настройке промпта.
+# Формат как в golden_set.yaml. Промпт по результатам этого набора не правится.
+
+cases:
+  - id: 101
+    source: holdout
+    text: >-
+      Шламовый насос Н-210 на участке №5 остановился, участок начинает подтапливать.
+    expected:
+      request_type: malfunction
+      equipment_ids: [Н-210]
+      equipment_state: stopped
+      fault_category: [mechanical, electrical, unknown]
+      safety_risk: null
+      priority: critical
+      department: [mechanical_service, power_service, dispatcher]
+      needs_clarification: false
+    notes: Критичный насос (A) остановлен → критический. Причина остановки не ясна.
+
+  - id: 102
+    source: holdout
+    text: >-
+      У погрузчика ПГ-08 течёт масло из гидроцилиндра ковша, под машиной масляное пятно.
+      Работать продолжаем.
+    expected:
+      request_type: malfunction
+      equipment_ids: [ПГ-08]
+      equipment_state: degraded
+      fault_category: hydraulic
+      safety_risk: true
+      priority: critical
+      department: mobile_equipment_service
+      needs_clarification: false
+    notes: По регламенту утечка масла — утечка горючего вещества → угроза безопасности.
+
+  - id: 103
+    source: holdout
+    text: >-
+      Датчик уровня в бункере над КЛ-14 постоянно показывает 0%, хотя бункер полный.
+    expected:
+      request_type: malfunction
+      equipment_ids: [КЛ-14]
+      equipment_state: [normal, degraded]
+      fault_category: instrumentation
+      safety_risk: false
+      priority: medium
+      department: instrumentation_service
+      needs_clarification: false
+
+  - id: 104
+    source: holdout
+    text: >-
+      Конвейер КЛ-09: лента сошла с барабана, конвейер остановлен аварийной защитой.
+    expected:
+      request_type: malfunction
+      equipment_ids: [КЛ-09]
+      equipment_state: stopped
+      fault_category: mechanical
+      safety_risk: false
+      priority: high
+      department: mechanical_service
+      needs_clarification: false
+
+  - id: 105
+    source: holdout
+    text: >-
+      Предлагаем установить на компрессоры КМ-07 и КМ-12 частотные преобразователи
+      для экономии электроэнергии.
+    expected:
+      request_type: improvement
+      equipment_ids: [КМ-07, КМ-12]
+      equipment_state: [normal, unknown]
+      fault_category: null
+      safety_risk: false
+      priority: low
+      department: chief_engineer_office
+      needs_clarification: false
+
+  - id: 106
+    source: holdout
+    text: >-
+      Где можно получить пропуск на территорию карьера для подрядчика?
+    expected:
+      request_type: other
+      equipment_ids: []
+      equipment_state: null
+      fault_category: null
+      safety_risk: false
+      priority: low
+      department: dispatcher
+      needs_clarification: false
+
+  - id: 107
+    source: holdout
+    text: >-
+      На дробилке ДР-06 греется подшипник, корпус горячий на ощупь. Пока работает.
+    expected:
+      request_type: malfunction
+      equipment_ids: [ДР-06]
+      equipment_state: degraded
+      fault_category: mechanical
+      safety_risk: false
+      priority: high
+      department: mechanical_service
+      needs_clarification: false
+
+  - id: 108
+    source: holdout
+    text: >-
+      Буровая БУ-04 не заводится: стартер крутит, но двигатель не схватывает.
+    expected:
+      request_type: malfunction
+      equipment_ids: [БУ-04]
+      equipment_state: stopped
+      fault_category: [mechanical, electrical]
+      safety_risk: false
+      priority: high
+      department: mobile_equipment_service
+      needs_clarification: false
+
+  - id: 109
+    source: holdout
+    text: >-
+      Экскаватор ЭКГ-10: из-под кожуха электродвигателя поворота идёт дым!
+      Машинист остановил экскаватор.
+    expected:
+      request_type: malfunction
+      equipment_ids: [ЭКГ-10]
+      equipment_state: stopped
+      fault_category: electrical
+      safety_risk: true
+      priority: critical
+      department: mobile_equipment_service
+      needs_clarification: false
+    notes: >-
+      Электрика, но экскаватор — самоходная техника: правило маршрутизации
+      mobile_equipment стоит выше правила electrical.
+
+  - id: 110
+    source: holdout
+    text: >-
+      Насос H-201 на насосной станции №1 стал сильно шуметь после замены подшипников
+      на прошлой неделе.
+    expected:
+      request_type: malfunction
+      equipment_ids: [Н-201]
+      equipment_state: [degraded, unknown]
+      fault_category: mechanical
+      safety_risk: false
+      priority: high
+      department: mechanical_service
+      needs_clarification: false
+    notes: Код набран латиницей (H вместо Н). Признак «после ремонта».
+
+  - id: 111
+    source: holdout
+    text: >-
+      На складе готовой продукции что-то с конвейером, лента периодически останавливается.
+    expected:
+      request_type: malfunction
+      equipment_ids: []
+      equipment_state: degraded
+      fault_category: [electrical, mechanical, control_system, unknown]
+      safety_risk: false
+      priority: high
+      department: [mechanical_service, power_service, automation_service, dispatcher]
+      needs_clarification: true
+    notes: >-
+      Код не назван, на складе числятся КЛ-05 и ПГ-08 — программа должна спросить.
+      Критичность неизвестна → A → высокий.
+
+  - id: 112
+    source: holdout
+    text: >-
+      Вентиляция в цехе обогащения не работает с утра, в цеху душно.
+    expected:
+      request_type: malfunction
+      equipment_ids: []
+      equipment_state: stopped
+      fault_category: [mechanical, electrical, unknown]
+      safety_risk: null
+      priority: critical
+      department: [mechanical_service, power_service, dispatcher]
+      needs_clarification: false
+    notes: >-
+      Код не назван, поэтому по регламенту критичность считается A → остановлено → критический.
+      Фактически в цехе одна установка ВУ-15 (B) — это пример избыточно осторожного правила.
+
+  - id: 113
+    source: holdout
+    text: >-
+      Компрессор КМ-12 выбивает автомат через 5 минут после пуска.
+    expected:
+      request_type: malfunction
+      equipment_ids: [КМ-12]
+      equipment_state: [degraded, stopped]
+      fault_category: electrical
+      safety_risk: false
+      priority: [medium, high]
+      department: power_service
+      needs_clarification: false
+
+  - id: 114
+    source: holdout
+    text: >-
+      Повторно: на КЛ-03 опять рвётся лента в месте стыка, третий раз за месяц.
+      Сейчас конвейер стоит, линия дробления остановлена.
+    expected:
+      request_type: malfunction
+      equipment_ids: [КЛ-03]
+      equipment_state: stopped
+      fault_category: mechanical
+      safety_risk: false
+      priority: critical
+      department: mechanical_service
+      needs_clarification: false
+
+  - id: 115
+    source: holdout
+    text: >-
+      Срочно!!! ПГ-08 сломался!!!
+    expected:
+      request_type: malfunction
+      equipment_ids: [ПГ-08]
+      equipment_state: [stopped, unknown]
+      fault_category: unknown
+      safety_risk: false
+      priority: [high, medium]
+      department: mobile_equipment_service
+      needs_clarification: true
+    notes: Симптомы не описаны — нужно уточнение.

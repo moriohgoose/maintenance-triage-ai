@@ -3,22 +3,22 @@
 import streamlit as st
 
 from app.common import check_settings, get_pipeline, model_selector, priority_label
-from core.catalog import load_golden_set
+from core.catalog import load_eval_set
 from core.evaluation import FIELDS, run_evaluation, summarize
 
 st.title("Оценка качества")
-st.caption("Заявки из эталонного набора обрабатываются заново, результат сравнивается "
-           "с ручной разметкой (eval/golden_set.yaml).")
+st.caption("Заявки обрабатываются заново, результат сравнивается с ручной разметкой. "
+           "Основной эталон использовался при настройке промпта, отложенный набор — нет.")
 
 check_settings()
 model = model_selector()
 
-cases = load_golden_set()
-source = st.radio("Набор", ["Все заявки", "Только из задания", "Только дополнительные"], horizontal=True)
-if source == "Только из задания":
-    cases = [c for c in cases if c["source"] == "case"]
-elif source == "Только дополнительные":
-    cases = [c for c in cases if c["source"] == "extra"]
+SETS = {
+    "Основной эталон (21)": lambda: load_eval_set("golden"),
+    "Только заявки из задания (15)": lambda: [c for c in load_eval_set("golden") if c["source"] == "case"],
+    "Отложенный набор (15)": lambda: load_eval_set("holdout"),
+}
+cases = SETS[st.radio("Набор", list(SETS), horizontal=True)]()
 
 if st.button(f"Запустить проверку ({len(cases)} заявок)", type="primary"):
     progress = st.progress(0.0, text="Обработка...")
