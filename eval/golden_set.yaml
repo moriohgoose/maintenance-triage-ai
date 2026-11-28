@@ -282,7 +282,7 @@ cases:
     expected:
       request_type: malfunction
       equipment_ids: [Н-999]
-      equipment_state: degraded
+      equipment_state: [degraded, unknown]
       fault_category: mechanical
       safety_risk: false
       priority: high
@@ -291,6 +291,7 @@ cases:
     notes: >-
       Оборудования нет в справочнике. Программа должна попросить проверить номер
       и консервативно считать оборудование критичным.
+      Работает ли насос, в тексте не сказано, поэтому допустимо и «неизвестно».
 
   - id: 17
     source: extra
