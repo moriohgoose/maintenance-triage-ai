@@ -1,29 +1,18 @@
-"""Движок правил: по фактам из заявки вычисляет решения.
+"""Движок правил: факты из заявки (Extraction) -> решения с объяснениями (TriageResult).
 
-На вход приходит Extraction (факты, которые модель извлекла из текста).
-На выходе получается TriageResult (приоритет, служба, уточняющие вопросы,
-действия) с объяснением, какие правила сработали.
-
-В этом модуле нет обращений к языковой модели. Поэтому он:
-  * детерминирован — одинаковые факты всегда дают одинаковый результат;
-  * проверяется обычными тестами (tests/test_rules.py) без ключа и интернета;
-  * управляется справочником data/rules.yaml: чтобы поменять логику,
-    обычно достаточно поменять YAML, а не код.
+Без обращений к модели: результат детерминирован, логика задаётся в data/rules.yaml.
 """
 
 from core.catalog import equipment_by_id, load_actions, load_departments, load_equipment, load_rules
 from core.equipment import find_by_location, resolve_equipment
 from core.schema import Decision, EquipmentRef, Extraction, RequestType, TriageResult
 
-# --- Вспомогательные функции для работы с приоритетами ----------------------
-
 
 def _order() -> list[str]:
-    return load_rules()["priority_order"]  # ["low", "medium", "high", "critical"]
+    return load_rules()["priority_order"]
 
 
 def _rank(priority: str) -> int:
-    """Номер приоритета: low=0 ... critical=3. Нужен, чтобы сравнивать приоритеты."""
     return _order().index(priority)
 
 
@@ -31,50 +20,33 @@ def _label(priority: str) -> str:
     return load_rules()["priorities"][priority]["label"]
 
 
-# --- Факты и проверка условий -----------------------------------------------
-
-
 def build_facts(extraction: Extraction, equipment: list[EquipmentRef]) -> dict:
-    """Собирает в один словарь все признаки, на которые могут ссылаться правила.
-
-    Часть признаков берётся из ответа модели (состояние, категория...),
-    часть вычисляется по справочнику (известно ли оборудование, чья это техника).
-    """
-    facts = extraction.model_dump()  # превращаем Pydantic-модель в обычный dict
+    """Признаки, на которые ссылаются правила: из ответа модели и из справочника."""
+    facts = extraction.model_dump()
 
     known = [e for e in equipment if e.in_catalog]
     facts["equipment_known"] = bool(known)
 
-    # Служба, закреплённая за оборудованием (берём первую известную единицу).
     catalog = equipment_by_id()
     facts["equipment_department"] = catalog[known[0].code]["department"] if known else None
 
-    # Критичность: если единиц несколько, берём самую высокую (A важнее B).
-    # Если хоть одна единица неизвестна или оборудование не названо,
-    # действуем консервативно (см. unknown_equipment_criticality в rules.yaml).
+    # Самая высокая критичность; неизвестное оборудование считаем критичным.
     unknown_criticality = load_rules()["unknown_equipment_criticality"]
     levels = [e.criticality for e in known]
     if not known or len(known) < len(equipment):
         levels.append(unknown_criticality)
-    facts["criticality"] = min(levels)  # "A" < "B" < "C" по алфавиту
+    facts["criticality"] = min(levels)  # "A" < "B" < "C"
     facts["criticality_is_assumed"] = not known or len(known) < len(equipment)
     return facts
 
 
 def matches(when: dict, facts: dict) -> bool:
-    """Проверяет условие правила: все поля из when должны совпасть с фактами.
-
-    Пример: when = {"fault_category": ["mechanical", "hydraulic"], "equipment_known": True}
-    Если значение в правиле — список, подходит любое значение из него.
-    """
+    """Все поля из when совпадают с фактами; список в условии означает «любое из»."""
     for field, expected in when.items():
         allowed = expected if isinstance(expected, list) else [expected]
         if facts.get(field) not in allowed:
             return False
     return True
-
-
-# --- Приоритет --------------------------------------------------------------
 
 
 def compute_priority(facts: dict) -> Decision:
@@ -83,7 +55,7 @@ def compute_priority(facts: dict) -> Decision:
     state = facts["equipment_state"]
     criticality = facts["criticality"]
 
-    # 1. Базовый приоритет по матрице «состояние × критичность».
+    # Базовый приоритет по матрице «состояние × критичность», затем корректирующие правила.
     priority = rules["base_priority"][state][criticality]
     criticality_note = " (предположена, т.к. оборудование не определено)" if facts["criticality_is_assumed"] else ""
     reasons = [
@@ -91,7 +63,6 @@ def compute_priority(facts: dict) -> Decision:
         f"критичность оборудования {criticality}{criticality_note}"
     ]
 
-    # 2. Корректирующие правила — по очереди, в порядке из rules.yaml.
     for rule in rules["priority_rules"]:
         if not matches(rule["when"], facts):
             continue
@@ -104,7 +75,6 @@ def compute_priority(facts: dict) -> Decision:
         if "raise_by" in rule:
             raised = min(_rank(priority) + rule["raise_by"], len(_order()) - 1)
             cap = _rank(rule.get("max_priority", "critical"))
-            # Повышаем, но не выше потолка; если уже выше потолка — не понижаем.
             priority = _order()[max(_rank(priority), min(raised, cap))]
 
         if priority != before:
@@ -113,11 +83,8 @@ def compute_priority(facts: dict) -> Decision:
     return Decision(value=priority, reasons=reasons)
 
 
-# --- Маршрутизация ----------------------------------------------------------
-
-
 def route(facts: dict) -> Decision:
-    """Выбирает службу: первое подходящее правило сверху вниз."""
+    """Служба по первому подходящему правилу маршрутизации."""
     rules = load_rules()
     names = load_departments()
 
@@ -138,18 +105,14 @@ def route(facts: dict) -> Decision:
     )
 
 
-# --- Уточняющие вопросы -----------------------------------------------------
-
-
 def find_missing_info(extraction: Extraction, equipment: list[EquipmentRef]) -> list[str]:
-    """Определяет, каких данных не хватает, и возвращает вопросы к заявителю."""
+    """Вопросы к заявителю о недостающих данных."""
     templates = load_rules()["clarification"]["questions"]
     questions = []
 
     if extraction.request_type == RequestType.OTHER:
         return []
 
-    # Оборудование: не названо / названо, но не найдено в справочнике.
     if not equipment:
         candidates = find_by_location(extraction.location)
         if len(candidates) >= 2:
@@ -165,8 +128,7 @@ def find_missing_info(extraction: Extraction, equipment: list[EquipmentRef]) -> 
         if not e.in_catalog:
             questions.append(templates["equipment_not_in_catalog"].format(code=e.code))
 
-    # Симптомы и состояние нужны только для неисправностей:
-    # у предложения по улучшению симптомов нет.
+    # Симптомы и состояние нужны только для неисправностей.
     if extraction.request_type == RequestType.MALFUNCTION:
         if not extraction.symptoms:
             questions.append(templates["symptoms_missing"])
@@ -176,16 +138,8 @@ def find_missing_info(extraction: Extraction, equipment: list[EquipmentRef]) -> 
     return questions
 
 
-# --- Рекомендуемые действия ---------------------------------------------------
-
-
 def collect_actions(extraction: Extraction, equipment: list[EquipmentRef], priority: str) -> tuple[list[str], list[str]]:
-    """Собирает действия из справочника.
-
-    Возвращает два списка:
-      * обязательные — по приоритету и особым признакам, выполняются всегда;
-      * кандидаты — типовые проверки, из которых модель выберет подходящие к симптомам.
-    """
+    """Обязательные действия (по приоритету и признакам) и кандидаты для выбора моделью."""
     actions_ref = load_actions()
     mandatory = list(actions_ref["by_priority"][priority])
 
@@ -216,7 +170,7 @@ def collect_actions(extraction: Extraction, equipment: list[EquipmentRef], prior
 
 
 def close_clarification(result: TriageResult, reason: str) -> TriageResult:
-    """Завершает заявку без ответа на вопросы: вопросы передаются исполнителю."""
+    """Завершает заявку без ответов: вопросы уходят исполнителю как «уточнить на месте»."""
     if not result.needs_clarification:
         return result
     onsite = [f"Уточнить на месте: {q}" for q in result.clarification_questions]
@@ -231,11 +185,8 @@ def close_clarification(result: TriageResult, reason: str) -> TriageResult:
     })
 
 
-# --- Всё вместе -------------------------------------------------------------
-
-
 def decide(request_text: str, extraction: Extraction) -> TriageResult:
-    """Главная функция модуля: факты из заявки -> итоговая карточка заявки."""
+    """Факты из заявки -> итоговая карточка заявки."""
     equipment = resolve_equipment(request_text, extraction.equipment_mentions)
     facts = build_facts(extraction, equipment)
 
@@ -244,14 +195,12 @@ def decide(request_text: str, extraction: Extraction) -> TriageResult:
     questions = find_missing_info(extraction, equipment)
     mandatory, candidates = collect_actions(extraction, equipment, priority.value)
 
-    # Для критических заявок не задерживаем обработку вопросами:
-    # заявка уходит сразу, а вопросы передаются исполнителю как «уточнить на месте».
+    # Критические заявки не задерживаем вопросами.
     clarification_rules = load_rules()["clarification"]
     if questions and priority.value in clarification_rules["skip_for_priorities"]:
         mandatory += [f"Уточнить на месте: {q}" for q in questions]
         questions = []
 
-    # Когда программа не уверена — просим человека проверить результат.
     review_reasons = []
     if any(not e.in_catalog for e in equipment):
         review_reasons.append("Оборудование не найдено в справочнике")

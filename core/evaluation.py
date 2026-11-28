@@ -1,8 +1,4 @@
-"""Оценка качества: прогон эталонного набора и сравнение с разметкой.
-
-Используется и из командной строки (eval/run_eval.py), и из интерфейса
-(страница «Оценка качества»).
-"""
+"""Оценка качества: прогон эталонного набора и сравнение с разметкой."""
 
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -13,7 +9,6 @@ from core.extractor import Extractor
 from core.rules import decide
 from core.schema import TriageResult
 
-# Поля, которые сравниваем с эталоном, и их названия для отчёта.
 FIELDS = {
     "request_type": "Тип обращения",
     "equipment_ids": "Оборудование",
@@ -27,7 +22,7 @@ FIELDS = {
 
 
 def actual_values(result: TriageResult) -> dict:
-    """Достаёт из результата программы значения полей, которые сравниваем."""
+    """Значения сравниваемых полей из результата программы."""
     ex = result.extraction
     return {
         "request_type": ex.request_type.value,
@@ -42,7 +37,7 @@ def actual_values(result: TriageResult) -> dict:
 
 
 def is_match(field_name: str, actual, expected) -> bool | None:
-    """True/False — совпало ли значение; None — поле в этой заявке не проверяется."""
+    """True/False — совпадение; None — поле не проверяется (null в эталоне)."""
     if field_name == "equipment_ids":
         return actual == sorted(expected)
     if expected is None:
@@ -52,7 +47,7 @@ def is_match(field_name: str, actual, expected) -> bool | None:
 
 
 def priority_distance(actual: str, expected) -> int | None:
-    """На сколько ступеней ошиблись в приоритете (0 — точно)."""
+    """Ошибка в приоритете в ступенях (0 — точно)."""
     if expected is None:
         return None
     order = load_rules()["priority_order"]
@@ -66,7 +61,7 @@ class CaseResult:
     result: TriageResult | None = None
     error: str | None = None
     latency: float = 0.0
-    checks: dict = field(default_factory=dict)  # поле -> True/False/None
+    checks: dict = field(default_factory=dict)
     actual: dict = field(default_factory=dict)
 
     @property
@@ -79,7 +74,7 @@ def evaluate_case(extractor: Extractor, case: dict) -> CaseResult:
     try:
         extraction = extractor.extract(case["text"])
         result = decide(case["text"], extraction)
-    except Exception as error:  # сбой одной заявки не должен ронять весь прогон
+    except Exception as error:  # сбой одной заявки не останавливает прогон
         return CaseResult(case=case, error=str(error), latency=time.perf_counter() - started)
 
     actual = actual_values(result)
@@ -90,7 +85,7 @@ def evaluate_case(extractor: Extractor, case: dict) -> CaseResult:
 
 def run_evaluation(extractor: Extractor, cases: list[dict] | None = None, workers: int = 4,
                    on_progress=None) -> list[CaseResult]:
-    """Прогоняет заявки параллельно (несколько запросов к модели одновременно)."""
+    """Прогон заявок параллельно в несколько потоков."""
     cases = cases if cases is not None else load_golden_set()
     results = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -102,7 +97,7 @@ def run_evaluation(extractor: Extractor, cases: list[dict] | None = None, worker
 
 
 def summarize(results: list[CaseResult]) -> dict:
-    """Сводные метрики: доля верных ответов по каждому полю и общие показатели."""
+    """Точность по полям и общие показатели."""
     summary = {}
     for name, label in FIELDS.items():
         checked = [r.checks[name] for r in results if r.checks.get(name) is not None]

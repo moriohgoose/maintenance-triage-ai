@@ -1,12 +1,6 @@
-"""Прогон эталонного набора из командной строки.
+"""Прогон эталонного набора из командной строки; подробности сохраняются в eval/results/.
 
-Примеры:
-    python -m eval.run_eval                                  # модель по умолчанию
-    python -m eval.run_eval --model yandexgpt-lite/latest    # другая модель
-    python -m eval.run_eval --ids 8 11 19                    # только указанные заявки
-
-Результаты сохраняются в eval/results/ (JSON) — их можно сравнивать между
-моделями и версиями промпта.
+    python -m eval.run_eval [--model yandexgpt-lite/latest] [--ids 8 11 19]
 """
 
 import argparse
@@ -41,7 +35,6 @@ def main():
     print(f"Модель: {settings.model}, заявок: {len(cases)}\n")
     results = run_evaluation(extractor, cases)
 
-    # --- Ошибки по заявкам ---
     for r in results:
         if r.error:
             print(f"❌ #{r.case['id']}: сбой запроса — {r.error}")
@@ -53,7 +46,6 @@ def main():
         else:
             print(f"✅ #{r.case['id']}")
 
-    # --- Сводка ---
     summary = summarize(results)
     print("\nТочность по полям:")
     for key, item in summary.items():
@@ -61,7 +53,6 @@ def main():
             print(f"  {item['label']:<42} {item['correct']:>2}/{item['total']:<2}  {item['accuracy']:.0%}")
     print(f"\nСреднее время обработки заявки: {summary['avg_latency']:.1f} с")
 
-    # --- Сохранение ---
     out_dir = EVAL_DIR / "results"
     out_dir.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")

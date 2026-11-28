@@ -1,11 +1,4 @@
-"""Проверки целостности справочников и эталонной разметки.
-
-Эти тесты не вызывают языковую модель и работают за доли секунды.
-Они ловят ошибки в YAML-файлах: опечатку в названии службы, оборудование
-с несуществующим типом, «дыру» в матрице приоритетов и т.п.
-
-Запуск:  pytest -v
-"""
+"""Целостность справочников и эталонной разметки (опечатки, неизвестные ссылки, пробелы в матрице)."""
 
 import pytest
 
@@ -21,8 +14,7 @@ from core.schema import EquipmentState, FaultCategory, GoldenCase, Priority, Req
 
 CRITICALITY_LEVELS = {"A", "B", "C"}
 
-# Значения, которые правила могут использовать в условиях when.
-# Ключ — имя поля, значение — множество допустимых значений.
+# Допустимые поля и значения в условиях when.
 ALLOWED_WHEN_VALUES = {
     "request_type": {v.value for v in RequestType},
     "fault_category": {v.value for v in FaultCategory},
@@ -129,17 +121,15 @@ def test_golden_ids_are_unique():
     assert len(ids) == len(set(ids))
 
 
-# parametrize: один тест на каждую заявку — в отчёте видно, какая именно сломана.
 @pytest.mark.parametrize("case", GOLDEN, ids=lambda c: f"case_{c['id']}")
 def test_golden_case_is_valid(case):
-    parsed = GoldenCase.model_validate(case)  # проверка формата и значений enum
+    parsed = GoldenCase.model_validate(case)
 
     departments = set(load_departments())
     for dep in _as_list(parsed.expected.department):
         assert dep is None or dep in departments, f"неизвестная служба {dep}"
 
-    # Все коды в эталоне есть в справочнике — кроме намеренно «чужих»
-    # (заявка №16 проверяет реакцию на оборудование не из справочника).
+    # Коды не из справочника допустимы только в дополнительных заявках (№16).
     known = equipment_by_id()
     for code in parsed.expected.equipment_ids:
         if code not in known:

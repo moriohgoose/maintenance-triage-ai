@@ -1,22 +1,15 @@
-"""Настройки приложения: ключи и выбор модели.
-
-Секреты (API-ключ) никогда не пишутся в код. Они читаются:
-  * локально — из файла .env (его читает библиотека python-dotenv);
-  * на Streamlit Cloud — из настроек приложения (Secrets), см. README;
-  * в любом окружении — из обычных переменных окружения.
-"""
+"""Настройки: ключ, каталог и модель из переменных окружения, .env или секретов Streamlit."""
 
 import os
 from dataclasses import dataclass
 
 from dotenv import load_dotenv
 
-load_dotenv()  # подхватывает .env, если он есть; если нет — ничего не делает
+load_dotenv()
 
 YANDEX_BASE_URL = "https://llm.api.cloud.yandex.net/v1"
 
-# Модели, которые имеет смысл сравнивать. Ключ — короткое имя для интерфейса,
-# значение — идентификатор модели в Yandex AI Studio.
+# Название для интерфейса -> идентификатор модели в Yandex AI Studio.
 AVAILABLE_MODELS = {
     "YandexGPT 5.1 Pro": "yandexgpt-5.1/latest",
     "YandexGPT 5 Pro": "yandexgpt-5-pro/latest",
@@ -35,12 +28,12 @@ class Settings:
 
 
 def _get(name: str) -> str | None:
-    """Ищет настройку в переменных окружения, а затем в секретах Streamlit."""
+    """Переменная окружения, а если её нет — секрет Streamlit."""
     value = os.getenv(name)
     if value:
         return value
     try:
-        import streamlit as st  # импорт внутри функции: Streamlit нужен не всегда
+        import streamlit as st
 
         return st.secrets.get(name)
     except Exception:

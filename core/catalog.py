@@ -1,17 +1,10 @@
-"""Загрузка справочников из папки data/.
-
-Справочники хранятся в YAML: этот формат легко читать и править руками,
-не трогая код. Чтобы добавить оборудование, достаточно дописать его
-в data/equipment.yaml.
-"""
+"""Загрузка справочников (data/) и эталонных наборов (eval/)."""
 
 from functools import cache
 from pathlib import Path
 
 import yaml
 
-# Путь к папке data/ вычисляем относительно этого файла, а не текущей папки.
-# Так код работает, откуда бы его ни запустили.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 EVAL_DIR = PROJECT_ROOT / "eval"
@@ -22,7 +15,6 @@ def _load_yaml(path: Path) -> dict:
         return yaml.safe_load(f)
 
 
-# @cache: файл читается с диска один раз, дальше результат берётся из памяти.
 @cache
 def load_equipment() -> dict:
     return _load_yaml(DATA_DIR / "equipment.yaml")
@@ -48,5 +40,5 @@ def load_golden_set() -> list[dict]:
 
 
 def equipment_by_id() -> dict[str, dict]:
-    """Словарь «код → карточка оборудования» для быстрого поиска по коду."""
+    """Код -> карточка оборудования."""
     return {item["id"]: item for item in load_equipment()["equipment"]}

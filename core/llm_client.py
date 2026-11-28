@@ -1,12 +1,6 @@
-"""Обёртка над языковой моделью.
+"""Клиент Yandex AI Studio (OpenAI-совместимый API).
 
-Остальной код не знает, какая модель и какой провайдер стоят за этим классом.
-Ему нужен один метод: «дай системный промпт, текст и схему — верни объект
-этой схемы». Поэтому сменить провайдера (например, на GigaChat или локальную
-модель) можно, переписав только этот файл.
-
-Используем OpenAI-совместимый API Yandex AI Studio и стандартную библиотеку
-openai. Это тот же протокол, что у OpenAI, только с другим адресом сервера.
+Остальной код зависит только от complete_json, поэтому провайдера можно сменить в этом файле.
 """
 
 from typing import TypeVar
@@ -16,22 +10,11 @@ from pydantic import BaseModel, ValidationError
 
 from core.config import YANDEX_BASE_URL, Settings, get_settings
 
-# T — «любой класс-наследник BaseModel». Благодаря этому редактор знает,
-# что complete_json(..., schema=Extraction) вернёт именно Extraction.
 T = TypeVar("T", bound=BaseModel)
 
 
 def strict_json_schema(node):
-    """Приводит JSON-схему Pydantic к «строгому» виду, который требует API.
-
-    В строгом режиме (strict: true) API гарантирует, что ответ модели точно
-    соответствует схеме. Но у этого режима есть требования:
-      * все поля объекта перечислены в required (необязательность выражается
-        через допустимое значение null, а не через отсутствие поля);
-      * запрещены лишние поля: additionalProperties: false;
-      * значения по умолчанию (default) не поддерживаются.
-    Функция рекурсивно обходит схему и вносит эти изменения.
-    """
+    """Схема Pydantic -> строгая схема для API: все поля required, без лишних полей и default."""
     if isinstance(node, dict):
         node = {key: strict_json_schema(value) for key, value in node.items() if key != "default"}
         if node.get("type") == "object" and "properties" in node:
@@ -49,11 +32,10 @@ class LLMClient:
         self._client = OpenAI(
             api_key=self.settings.api_key,
             base_url=YANDEX_BASE_URL,
-            project=self.settings.folder_id,  # ID каталога Yandex Cloud
-            # Yandex принимает ключ сервисного аккаунта в заголовке "Api-Key <ключ>".
+            project=self.settings.folder_id,
             default_headers={"Authorization": f"Api-Key {self.settings.api_key}"},
             timeout=60,
-            max_retries=2,  # повтор при сетевых сбоях и перегрузке сервера
+            max_retries=2,
         )
 
     @property
@@ -61,12 +43,7 @@ class LLMClient:
         return f"gpt://{self.settings.folder_id}/{self.settings.model}"
 
     def complete_json(self, system: str, user: str, schema: type[T]) -> T:
-        """Отправляет запрос и возвращает ответ модели как объект схемы schema.
-
-        Если ответ не прошёл проверку Pydantic, повторяем запрос один раз.
-        При temperature=0 ответы почти детерминированы, поэтому повтор нужен
-        редко, но он защищает от случайных сбоев.
-        """
+        """Ответ модели строго по схеме; при невалидном ответе — один повтор."""
         response_format = {
             "type": "json_schema",
             "json_schema": {
@@ -79,7 +56,7 @@ class LLMClient:
         for _attempt in range(2):
             response = self._client.chat.completions.create(
                 model=self.model_uri,
-                temperature=0,  # нужна воспроизводимость, а не креативность
+                temperature=0,
                 messages=[
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
