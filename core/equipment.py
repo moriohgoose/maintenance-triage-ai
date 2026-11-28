@@ -83,9 +83,19 @@ def find_codes(text: str) -> list[str]:
 
 
 def resolve_equipment(text: str, mentions: list[str] | None = None) -> list[EquipmentRef]:
-    """Собирает оборудование из текста заявки и упоминаний, найденных моделью."""
+    """Собирает оборудование из текста заявки и упоминаний, найденных моделью.
+
+    Защита от галлюцинаций: упоминание от модели принимается, только если оно
+    действительно есть в тексте. На прогоне эталона несколько моделей в ответ на
+    «на насосной станции падает давление» вписывали Н-201, Н-202, Н-203 из
+    справочника — хотя в заявке их нет. Без этой проверки программа решила бы,
+    что оборудование указано, и не задала бы уточняющий вопрос.
+    """
     codes = find_codes(text)
+    normalized_text = " ".join(text.lower().split())
     for mention in mentions or []:
+        if " ".join(mention.lower().split()) not in normalized_text:
+            continue  # модель «нашла» то, чего в тексте нет
         for code in find_codes(mention):
             if code not in codes:
                 codes.append(code)

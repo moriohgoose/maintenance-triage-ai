@@ -32,10 +32,18 @@ def test_resolve_equipment_marks_unknown():
     assert result[0].criticality == "A"
 
 
-def test_resolve_equipment_uses_model_mentions():
-    # Модель нашла упоминание, которое шаблон в тексте не поймал бы.
-    result = resolve_equipment("какой-то текст", mentions=["КМ-12"])
+def test_resolve_equipment_uses_model_mentions_found_in_text():
+    result = resolve_equipment("течёт компрессор КМ-12", mentions=["компрессор КМ-12"])
     assert [e.code for e in result] == ["КМ-12"]
+
+
+def test_resolve_equipment_ignores_hallucinated_mentions():
+    # Реальный случай с прогона: модель подставила насосы из справочника.
+    result = resolve_equipment(
+        "На насосной станции периодически падает давление.",
+        mentions=["Н-201", "Н-202", "Н-203"],
+    )
+    assert result == []
 
 
 @pytest.mark.parametrize(
